@@ -1,67 +1,86 @@
+"""Fast Dijkstra solver for the Shortest Path Blitz bounty.
+
+Reads one case from the input directory and writes answers to the
+output directory. Queries are grouped by source, and each Dijkstra
+run stops as soon as every target for that source is settled.
+"""
 import os
-import sys
 import heapq
 
-def main():
-    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    files = [f for f in os.listdir(in_dir) if f.endswith(".in")]
-    if not files:
+
+def solve_one_case(input_path, output_path):
+    with open(input_path, "rb") as handle:
+        numbers = list(map(int, handle.read().split()))
+    if not numbers:
         return
-    in_path = os.path.join(in_dir, sorted(files)[0])
-    case_id = os.path.splitext(os.path.basename(in_path))[0]
-    with open(in_path, "rb") as f:
-        data = list(map(int, f.read().split()))
-    if not data:
-        return
-    it = iter(data)
-    n = next(it); m = next(it); q = next(it)
-    adj = [[] for _ in range(n)]
-    for _ in range(m):
-        try:
-            u = next(it); v = next(it); w = next(it)
-        except StopIteration:
-            break
-        if 0 <= u < n and 0 <= v < n:
-            adj[u].append((v, w))
+    cursor = 0
+    node_count = numbers[cursor]
+    cursor += 1
+    edge_count = numbers[cursor]
+    cursor += 1
+    query_count = numbers[cursor]
+    cursor += 1
+    neighbours = [[] for _ in range(node_count)]
+    for _ in range(edge_count):
+        start = numbers[cursor]
+        end = numbers[cursor + 1]
+        weight = numbers[cursor + 2]
+        cursor += 3
+        if 0 <= start < node_count and 0 <= end < node_count:
+            neighbours[start].append((end, weight))
     queries = []
-    for _ in range(q):
-        try:
-            s = next(it); t = next(it)
-        except StopIteration:
-            break
-        queries.append((s, t))
-    # group by source
-    by_src = {}
-    for idx, (s, t) in enumerate(queries):
-        by_src.setdefault(s, []).append((idx, t))
-    ans = [-1] * len(queries)
-    INF = 10**30
-    for s, lst in by_src.items():
-        targets = set(t for _, t in lst)
-        # s==t is 0
-        dist = {s: 0}
-        heap = [(0, s)]
-        remaining = set(targets)
-        remaining.discard(s)
-        while heap and remaining:
-            d, u = heapq.heappop(heap)
-            if d != dist.get(u, INF):
+    for _ in range(query_count):
+        source = numbers[cursor]
+        target = numbers[cursor + 1]
+        cursor += 2
+        queries.append((source, target))
+    grouped = {}
+    for position, (source, target) in enumerate(queries):
+        grouped.setdefault(source, []).append((position, target))
+    answers = [-1] * len(queries)
+    # Zero-weight edges are allowed, so Dijkstra with a heap is used,
+    # never a plain breadth-first search.
+    huge = 10 ** 30
+    for source, wanted in grouped.items():
+        targets_left = {target for _, target in wanted}
+        targets_left.discard(source)
+        best = {source: 0}
+        frontier = [(0, source)]
+        while frontier and targets_left:
+            distance, node = heapq.heappop(frontier)
+            if distance != best.get(node, huge):
                 continue
-            if u in remaining:
-                remaining.discard(u)
-                if not remaining:
+            if node in targets_left:
+                targets_left.discard(node)
+                if not targets_left:
                     break
-            for v, w in adj[u]:
-                nd = d + w
-                if nd < dist.get(v, INF):
-                    dist[v] = nd
-                    heapq.heappush(heap, (nd, v))
-        for idx, t in lst:
-            ans[idx] = dist.get(t, -1) if t != s else 0
-    os.makedirs(out_dir, exist_ok=True)
-    with open(os.path.join(out_dir, case_id + ".out"), "w", encoding="utf-8") as f:
-        f.write("\n".join(str(x) for x in ans) + ("\n" if ans else ""))
+            for neighbour, weight in neighbours[node]:
+                candidate = distance + weight
+                if candidate < best.get(neighbour, huge):
+                    best[neighbour] = candidate
+                    heapq.heappush(frontier, (candidate, neighbour))
+        for position, target in wanted:
+            answers[position] = best.get(target, -1) if target != source else 0
+    with open(output_path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(str(value) for value in answers))
+        if answers:
+            handle.write("\n")
+
+
+def main():
+    input_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    input_files = [name for name in os.listdir(input_dir) if name.endswith(".in")]
+    if not input_files:
+        return
+    input_name = sorted(input_files)[0]
+    case_id = os.path.splitext(input_name)[0]
+    os.makedirs(output_dir, exist_ok=True)
+    solve_one_case(
+        os.path.join(input_dir, input_name),
+        os.path.join(output_dir, case_id + ".out"),
+    )
+
 
 if __name__ == "__main__":
     main()
